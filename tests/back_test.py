@@ -1,0 +1,25 @@
+"""안드로이드 뒤로가기 버튼 흐름 (앱의 window.Android 흉내)"""
+import time
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+    pg=b.new_context(viewport={'width':844,'height':390},user_agent='Mozilla/5.0 (Linux; Android 14; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36').new_page()
+    errs=[]; pg.on('pageerror',lambda e: errs.append(str(e)))
+    pg.add_init_script("window.Android={exit(){window.__exited=true}}")
+    pg.goto('file:///home/claude/build/dist/index.html'); pg.wait_for_selector('#go')
+    B=lambda: (pg.evaluate("()=>onAndroidBack()"), time.sleep(0.35))
+    st=lambda: pg.evaluate("()=>({screen:(document.querySelector('.screen')||{}).className, modal:!!document.querySelector('.modal-wrap:not(.out)'), exited:!!window.__exited})")
+    B(); print('타이틀에서 뒤로:', st())
+    pg.evaluate("()=>UI._modal.done(false)"); time.sleep(0.3)
+    pg.evaluate("()=>document.querySelector('#go').click()"); time.sleep(0.4)
+    pg.evaluate("()=>scrFree()"); time.sleep(0.3); B(); print('게임목록→뒤로:', st())
+    pg.evaluate("()=>scrFree()"); time.sleep(0.3); pg.evaluate("()=>document.querySelector('.gtile[data-g=\"onecard\"]').click()"); time.sleep(0.4)
+    B(); print('설정 모달→뒤로(닫힘?):', st())
+    pg.evaluate("()=>document.querySelector('.gtile[data-g=\"onecard\"]').click()"); time.sleep(0.4); pg.evaluate("()=>document.querySelector('.m-btns .btn.yellow').click()"); time.sleep(1)
+    B(); print('게임 중 뒤로→확인창:', st())
+    B(); print('확인창에서 뒤로(계속하기):', st())
+    B(); pg.evaluate("()=>document.querySelector('.m-btns .btn.pink').click()"); time.sleep(0.6); print('나가기 선택:', st())
+    pg.evaluate("()=>scrHome()"); time.sleep(0.3); B(); print('홈에서 뒤로→종료 확인:', st())
+    pg.evaluate("()=>document.querySelector('.m-btns .btn.pink').click()"); time.sleep(0.3); print('종료 선택:', st())
+    print('errors', errs)
+    b.close()
