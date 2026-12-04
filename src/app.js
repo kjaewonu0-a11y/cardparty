@@ -126,17 +126,19 @@ function scrFree() {
 }
 function pickRoster(n) { return RNG.shuffle(ROSTER.slice()).slice(0, n); }
 async function freeSetup(gid) {
-  const G = GAMES[gid], cfg = { lv: Save.d.diff, n: gid === 'holdem' ? 3 : gid === 'thief' ? 3 : gid === 'onecard' ? 2 : 1, stake: 100 };
+  const G = GAMES[gid], cfg = { lv: Save.d.diff, n: gid === 'holdem' ? 3 : gid === 'thief' ? 3 : gid === 'onecard' ? 2 : gid === 'hula' ? 3 : 1, stake: 100, rule: 'battle' };
   const stakes = [50, 100, 200, 500];
-  const nOpts = gid === 'holdem' ? [1, 2, 3, 4] : gid === 'thief' ? [2, 3, 4] : gid === 'onecard' ? [1, 2, 3] : null;
+  const nOpts = gid === 'holdem' || gid === 'hula' ? [1, 2, 3, 4] : gid === 'thief' ? [2, 3, 4] : gid === 'onecard' ? [1, 2, 3] : null;
+  const RULE_OPTS = ['battle', 'classic'];
   const html = `<p class="m-desc">${G.goal} · ${G.tag}</p>
     <div class="field"><label>AI 난이도</label>${seg('lv', DIFF_KO, cfg.lv)}</div>
     ${nOpts ? `<div class="field"><label>AI 상대 수</label>${seg('n', nOpts.map(x => x + '명'), nOpts.indexOf(cfg.n))}</div>` : ''}
+    ${gid === 'hula' ? `<div class="field"><label>규칙 <small>(전투: 순서 상관없이 먼저 누르면 땡큐 · 정통: 내 차례에만)</small></label>${seg('rule', ['전투 훌라', '정통 훌라'], 0)}</div>` : ''}
     ${gid !== 'blackjack' ? `<div class="field"><label>판돈 <small>(${G.payout})</small></label>${seg('stake', stakes.map(fmt), 1)}</div>` : `<p class="m-note">블랙잭은 테이블에서 칩을 걸어요. 보유 코인: <b>${fmt(Save.d.coins)}</b></p>`}`;
   const v = await UI.modal({
     icon: G.icon, title: G.name, html, dismiss: false,
     buttons: [{ label: '규칙', v: 'rules', cls: 'white' }, { label: '취소', v: false, cls: 'gray' }, { label: '시작!', v: true, cls: 'yellow' }],
-    onOpen: w => bindSeg(w, (k, i) => { if (k === 'lv') cfg.lv = i; if (k === 'n') cfg.n = nOpts[i]; if (k === 'stake') cfg.stake = stakes[i]; }),
+    onOpen: w => bindSeg(w, (k, i) => { if (k === 'lv') cfg.lv = i; if (k === 'n') cfg.n = nOpts[i]; if (k === 'stake') cfg.stake = stakes[i]; if (k === 'rule') cfg.rule = RULE_OPTS[i]; }),
   });
   if (v === 'rules') { await UI.modal({ icon: G.icon, title: `${G.name} 규칙`, html: rulesHTML(gid), cls: 'rules-m', buttons: [{ label: '확인', v: true, cls: 'yellow' }] }); return freeSetup(gid); }
   if (!v) return;
@@ -148,7 +150,7 @@ async function playFree(gid, cfg) {
   const nOpp = G.maxP === 2 ? 1 : cfg.n;
   const opps = gid === 'blackjack' ? [] : pickRoster(nOpp).map(r => ({ name: r[1], av: r[0], kind: 'ai', pers: r[2], level: cfg.lv }));
   const players = [me, ...opps];
-  let opts = { solo: true, mode: 'free', easy: cfg.lv === 0, dxm: dxmOn() };
+  let opts = { solo: true, mode: 'free', easy: cfg.lv === 0, dxm: dxmOn(), rule: cfg.rule };
   if (gid === 'blackjack') {
     if (Save.d.coins < 10) { UI.toast('코인이 부족해요'); return; }
     const start = Save.d.coins;
@@ -167,17 +169,18 @@ async function playFree(gid, cfg) {
   if (res.draw) mult = 1;
   else if (gid === 'hilo' || gid === 'indian') mult = place === 1 ? 2 : 0;
   else if (gid === 'thief') mult = [2, 1.5, n >= 4 ? 1 : 0][place - 1] || 0;
-  else mult = place === 1 ? n * (res.bonus || 1) : 0;
-  // 훌라·로우·하이 등 배수 판에서 지면 판돈을 그만큼 더 냄
-  const extra = place !== 1 && !res.draw && res.bonus > 1 ? Math.min(Save.d.coins, cfg.stake * (res.bonus - 1)) : 0;
-  const pay = Math.round(cfg.stake * mult) - extra, net = pay - cfg.stake;
+  else mult = place === 1 ? n : 0;
+  // 훌라처럼 사람마다 배수·독박이 다른 게임은 res.net(판돈 단위 손익)으로 정산
+  let pay = res.net ? cfg.stake + Math.round(cfg.stake * res.net[0]) : Math.round(cfg.stake * mult);
+  pay = Math.max(pay, -Save.d.coins);
+  const net = pay - cfg.stake;
   Save.addCoins(pay);
   if (net !== 0) Save.stat(gid, net > 0);
   if (net > 0) { Sound.play('win'); UI.confetti(); } else if (net < 0) Sound.play('lose');
   const title = res.draw ? '무승부' : place === 1 ? (n === 2 ? '승리!' : '우승!') : n === 2 ? '패배…' : net > 0 ? `${place}등!` : net === 0 ? `${place}등 · 본전` : place ? `${place}등…` : '패배…';
   const v = await UI.modal({
     icon: place === 1 ? '1f3c6' : net >= 0 ? '1f642' : '1f62d', title,
-    html: `${res.note ? `<p class="res-note">${res.note}</p>` : ''}<p class="big-num ${net >= 0 ? 'good' : 'bad'}">${net >= 0 ? '+' : ''}${fmt(net)}</p><p>보유 코인 ${fmt(Save.d.coins)}</p>`,
+    html: `${res.note ? `<p class="res-note">${res.note}</p>` : ''}${res.tags && res.tags[0] && res.tags[0].length ? `<p class="res-note bad">${res.tags[0].join(' · ')}</p>` : ''}<p class="big-num ${net >= 0 ? 'good' : 'bad'}">${net >= 0 ? '+' : ''}${fmt(net)}</p><p>보유 코인 ${fmt(Save.d.coins)}</p>`,
     buttons: [{ label: '목록', v: false, cls: 'white' }, { label: '한 판 더!', v: true, cls: 'yellow' }],
   });
   if (v && Save.d.coins >= cfg.stake) return playFree(gid, cfg);
@@ -428,7 +431,7 @@ function scrSettings() {
       <div class="field data"><label>데이터 <small>(다른 기기로 옮기기)</small></label><div class="data-row">
         <button class="btn blue sm" id="bk-out">백업 코드 만들기</button><button class="btn green sm" id="bk-in">백업 코드 넣기</button><button class="btn white sm" id="reset">초기화</button></div></div>
     </div>
-    <div class="credits"><b>카드 파티! v1.4</b><br><b>무료 에셋</b><br>캐릭터·아이콘: Microsoft Fluent Emoji 3D (MIT 라이선스)<br>글꼴: 주아체 Jua (SIL Open Font License)<br>카드·효과음: 앱 내 직접 제작</div></div>`);
+    <div class="credits"><b>카드 파티! v1.5</b><br><b>무료 에셋</b><br>캐릭터·아이콘: Microsoft Fluent Emoji 3D (MIT 라이선스)<br>글꼴: 주아체 Jua (SIL Open Font License)<br>카드·효과음: 앱 내 직접 제작</div></div>`);
   $('#nm').addEventListener('change', e => {
     const was = dxmOn(); d.name = e.target.value.trim().slice(0, 8) || '플레이어'; Save.save();
     if (!was && dxmOn()) { Sound.play('win'); UI.confetti(); UI.modal({ icon: '1f52e', title: '데우스 엑스 마키나 강림', html: '<p>기계 신이 당신 편이 되었습니다.<br>혼자 하는 게임(일반·스토리)에서 숨은 패를 꿰뚫어 보고 최선의 수와 베팅을 알려 줘요.</p><p class="m-note">함께하기(한 기기·온라인)에서는 잠들어 있어요.</p>', buttons: [{ label: '신의 가호를!', v: true, cls: 'purple' }], cls: 'dxm-reveal' }); }

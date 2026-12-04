@@ -738,3 +738,9 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .screen.list .gt-ic { width: 44px; height: 44px; } .screen.list .gt-ic .emo { width: 33px; height: 33px; }
   .screen.list .gtile > b { font-size: 17px; }
 }
+.hu-rule { color: rgba(255, 255, 255, .8); font-size: 11px; white-space: nowrap; }
+.hu-timer { width: 100%; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, .2); overflow: hidden; margin-bottom: 2px; }
+.hu-timer i { display: block; height: 100%; background: #ff5c8a; animation: hutimer 5s linear forwards; }
+@keyframes hutimer { from { width: 100%; } to { width: 0; } }
+.res-note.bad { color: #e04a5f; }
+@media (min-aspect-ratio: 13/10) { .lay.hu .hu-piles { gap: 12px; } .lay.hu .hu-piles .pile-stack small { line-height: 1.1; } }

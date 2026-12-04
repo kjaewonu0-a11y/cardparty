@@ -6,7 +6,7 @@ import dexgen
 
 PKG = 'com.cardparty.game'
 APP_LABEL = '카드 파티!'
-VERSION_CODE, VERSION_NAME = 5, '1.4'
+VERSION_CODE, VERSION_NAME = 6, '1.5'
 EMO = '/home/claude/dl/npm/lobehub-fluent-emoji-3d-1.1.0/package/assets'
 ANDROID_NS = 'http://schemas.android.com/apk/res/android'
 A = {'theme': 0x01010000, 'label': 0x01010001, 'icon': 0x01010002, 'name': 0x01010003, 'exported': 0x01010010, 'launchMode': 0x0101001d,

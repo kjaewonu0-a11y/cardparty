@@ -11,7 +11,7 @@ from apkgen import background, foreground, legacy_icon  # 안드로이드 아이
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/build/dist/index.html'
 OUT = sys.argv[2] if len(sys.argv) > 2 else '/home/claude/build/web'
-VERSION = '1.4'
+VERSION = '1.5'
 COLOR = '#138570'
 
 PWA_HEAD = '''<link rel="manifest" href="manifest.webmanifest">
