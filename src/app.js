@@ -431,7 +431,7 @@ function scrSettings() {
       <div class="field data"><label>데이터 <small>(다른 기기로 옮기기)</small></label><div class="data-row">
         <button class="btn blue sm" id="bk-out">백업 코드 만들기</button><button class="btn green sm" id="bk-in">백업 코드 넣기</button><button class="btn white sm" id="reset">초기화</button></div></div>
     </div>
-    <div class="credits"><b>카드 파티! v1.5</b><br><b>무료 에셋</b><br>캐릭터·아이콘: Microsoft Fluent Emoji 3D (MIT 라이선스)<br>글꼴: 주아체 Jua (SIL Open Font License)<br>카드·효과음: 앱 내 직접 제작</div></div>`);
+    <div class="credits"><b>카드 파티! v1.6</b><br><b>무료 에셋</b><br>캐릭터·아이콘: Microsoft Fluent Emoji 3D (MIT 라이선스)<br>글꼴: 주아체 Jua (SIL Open Font License)<br>카드·효과음: 앱 내 직접 제작</div></div>`);
   $('#nm').addEventListener('change', e => {
     const was = dxmOn(); d.name = e.target.value.trim().slice(0, 8) || '플레이어'; Save.save();
     if (!was && dxmOn()) { Sound.play('win'); UI.confetti(); UI.modal({ icon: '1f52e', title: '데우스 엑스 마키나 강림', html: '<p>기계 신이 당신 편이 되었습니다.<br>혼자 하는 게임(일반·스토리)에서 숨은 패를 꿰뚫어 보고 최선의 수와 베팅을 알려 줘요.</p><p class="m-note">함께하기(한 기기·온라인)에서는 잠들어 있어요.</p>', buttons: [{ label: '신의 가호를!', v: true, cls: 'purple' }], cls: 'dxm-reveal' }); }

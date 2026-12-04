@@ -1,7 +1,7 @@
 /* ===================== 훌라 (2~5인) =====================
    규칙 기준: 한게임·넷마블 훌라 가이드, 나무위키 '훌라' (한국식)
-   - 등록: 같은 숫자 3~4장 / 같은 무늬 연속 3장 이상(Q-K-A, K-A-2도 인정) / 7은 한 장도 등록
-   - 붙이기: 한 번이라도 등록(또는 땡큐)한 사람만, 누구의 등록에든. 7 한 장에는 다른 7이나 같은 무늬 6·8
+   - 등록: 같은 숫자 3~4장 / 같은 무늬 연속 3장 이상(Q-K-A, K-A-2도 인정) / 7은 한 장씩 따로 등록 (7 두 장을 한 묶음으로 못 냄)
+   - 붙이기: 한 번이라도 등록(또는 땡큐)한 사람만, 누구의 등록에든. 7 한 장짜리 등록에는 같은 무늬 6·8만
    - 차례: (스톱·족보 스톱) → 덱에서 뽑기 또는 땡큐 → 등록·붙이기 → 1장 버리기
    - 땡큐: 앞 사람이 버린 카드로 '새 등록(같은 숫자 3장 이상 / 같은 무늬 연속 3장 이상)'이 될 때만 가져와 바로 등록
      정통 훌라 = 내 차례에서만 / 전투 훌라 = 순서와 상관없이 가장 먼저 누른 사람(성공하면 그 사람 차례로)
@@ -25,7 +25,7 @@ const HU = {
   },
   kind(cards) {
     if (!cards || !cards.length) return null;
-    if (cards.every(c => c.r === 7)) return cards.length <= 4 ? 'seven' : null;
+    if (cards.length === 1) return cards[0].r === 7 ? 'seven' : null;   // 한 장 등록은 7만
     if (cards.length >= 3 && cards.length <= 4 && cards.every(c => c.r === cards[0].r)) return 'set';
     if (HU.runOrder(cards)) return 'run';
     return null;
@@ -35,21 +35,20 @@ const HU = {
   fits(meld, cards) {
     const all = meld.cards.concat(cards);
     if (meld.k === 'set') return all.length <= 4 && all.every(c => c.r === meld.cards[0].r) ? 'set' : null;
-    if (meld.k === 'seven') {
-      if (all.every(c => c.r === 7)) return all.length <= 4 ? 'seven' : null;
-      return meld.cards.length === 1 && HU.runOrder(all, 2) ? 'run' : null;    // 7 한 장 + 같은 무늬 6 또는 8
-    }
+    if (meld.k === 'seven') return HU.runOrder(all, 2) ? 'run' : null;    // 7 한 장 + 같은 무늬 6 또는 8 (다른 7은 따로 등록)
     if (meld.k === 'run') return HU.runOrder(all, 2) ? 'run' : null;
     return null;
   },
   fitIndex(melds, cards) { for (let i = 0; i < melds.length; i++) if (HU.fits(melds[i], cards)) return i; return -1; },
-  // 손패에서 만들 수 있는 등록 후보
-  cands(h) {
+  // 선택한 카드를 등록 단위로 나누기: 7만 골랐으면 한 장씩 따로
+  groups(sel) { return sel.length > 1 && sel.every(c => c.r === 7) ? sel.map(c => [c]) : [sel]; },
+  // 손패에서 만들 수 있는 등록 후보 (7은 한 장씩. 7 세 장 묶음은 땡큐로만)
+  cands(h, sevenSets = false) {
     const out = [];
     for (const c of h) if (c.r === 7) out.push([c]);
     const byR = {}; for (const c of h) (byR[c.r] = byR[c.r] || []).push(c);
     for (const r in byR) {
-      const a = byR[r]; if (a.length < 3) continue;
+      const a = byR[r]; if (a.length < 3 || (+r === 7 && !sevenSets)) continue;
       if (a.length === 4) out.push(a.slice());
       for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) for (let k = j + 1; k < a.length; k++) out.push([a[i], a[j], a[k]]);
     }
@@ -85,7 +84,7 @@ const HU = {
   // 땡큐: 버린 카드 c + 손패 2장 이상으로 만드는 새 등록(같은 숫자 3장 이상 / 같은 무늬 연속 3장 이상)
   thankMeld(h, c) {
     let best = null, bv = -1;
-    for (const m of HU.cands(h.concat([c]))) { if (m.length < 3 || !m.includes(c)) continue; const v = HU.sum(m); if (v > bv) { bv = v; best = m; } }
+    for (const m of HU.cands(h.concat([c]), true)) { if (m.length < 3 || !m.includes(c)) continue; const v = HU.sum(m); if (v > bv) { bv = v; best = m; } }
     return best;
   },
   stopLimit: n => n >= 4 ? 15 : 10,
@@ -213,9 +212,11 @@ GAMES.hula = {
     }
     if (S.phase === 'play') {
       if (a.t === 'meld' || a.t === 'automeld') {
-        const groups = a.t === 'automeld' ? HU.best(h).ms : [h.filter(c => (a.ids || []).includes(c.id))];
+        const picked = h.filter(c => (a.ids || []).includes(c.id));
+        if (a.t === 'meld' && picked.length !== (a.ids || []).length) return false;
+        const groups = a.t === 'automeld' ? HU.best(h).ms : HU.groups(picked);
         if (!groups.length || groups.some(g => !g.length)) return false;
-        for (const g of groups) { if (a.t === 'meld' && g.length !== a.ids.length) return false; if (!HU.kind(g)) return false; }
+        for (const g of groups) if (!HU.kind(g)) return false;
         for (const g of groups) { const k = HU.kind(g); S.melds.push({ o: seat, k, cards: HU.order(g, k) }); for (const c of g) h.splice(h.indexOf(c), 1); }
         S.reg[seat] = true; ev.push({ t: 'sfx', n: 'chip' }, { t: 'float', s: seat, x: '등록!', c: 'good' });
         if (!h.length) return this.goOut(S, seat, ev);
@@ -298,6 +299,7 @@ GAMES.hula = {
     const L = ui.local; if (!L.sel) L.sel = [];
     if (n.startsWith('hs:')) { const id = n.slice(3); const i = L.sel.indexOf(id); if (i >= 0) L.sel.splice(i, 1); else L.sel.push(id); Sound.play('click'); }
     else if (n === 'sort') { L.byRank = !L.byRank; Sound.play('click'); }
+    else if (n.startsWith('mt:')) { L.to = +n.slice(3); Sound.play('click'); }
     ui.rerender();
   },
   render(V, ui) {
@@ -305,16 +307,19 @@ GAMES.hula = {
     const hand = L.byRank ? sortRank(V.hand) : sortHand(V.hand), ids = new Set(V.hand.map(c => c.id));
     L.sel = (L.sel || []).filter(id => ids.has(id));
     const sel = V.hand.filter(c => L.sel.includes(c.id)), play = pr && pr.type === 'play', reg = V.reg[me];
-    const kind = sel.length ? HU.kind(sel) : null, to = sel.length && reg ? HU.fitIndex(V.melds, sel) : -1;
+    const multi7 = sel.length > 1 && sel.every(c => c.r === 7), kind = sel.length ? (multi7 ? 'seven' : HU.kind(sel)) : null;
+    // 붙일 수 있는 등록이 여러 개면 판에서 눌러 고름
+    const fitList = sel.length && reg && !multi7 ? V.melds.map((m, i) => HU.fits(m, sel) ? i : -1).filter(i => i >= 0) : [];
+    const to = fitList.length ? (fitList.includes(L.to) ? L.to : fitList[0]) : -1;
     const d = V.dxm || {};
     const opp = i => seatBox(V, i, { turn: V.turn === i && !V.over, badge: V.reg[i] ? '' : '<i class="badge gray">미등록</i>',
       info: V.over ? `${V.pts[i]}점` : `<span class="mini-fan">${'<i></i>'.repeat(Math.min(V.counts[i], 8))}</span>${V.counts[i]}장` });
-    const meldHTML = V.melds.length ? V.melds.map((m, i) => `<div class="hu-meld ${m.o === me ? 'mine' : ''} ${to === i && play ? 'fit' : ''}">${img(V.P[m.o].av, 'own')}<div class="hu-mc">${m.cards.map(c => C(c, 's')).join('')}</div></div>`).join('')
+    const meldHTML = V.melds.length ? V.melds.map((m, i) => `<div class="hu-meld ${m.o === me ? 'mine' : ''} ${play && fitList.includes(i) ? 'fit' : ''} ${play && fitList.length > 1 && to === i ? 'pick' : ''}"${play && fitList.length > 1 ? ` data-ui="mt:${i}"` : ''}>${img(V.P[m.o].av, 'own')}<div class="hu-mc">${m.cards.map(c => C(c, 's')).join('')}</div></div>`).join('')
       : '<p class="hu-empty">아직 등록된 카드가 없어요</p>';
     const reveal = V.over ? `<div class="hu-reveal">${ops.map(i => `<div class="hu-rv">${img(V.P[i].av)}<div class="hu-mc">${V.reveal[i].length ? sortHand(V.reveal[i]).map(c => C(c, 's')).join('') : '<small>없음</small>'}</div></div>`).join('')}</div>` : '';
     let msg = waitMsg(V);
     if (pr && pr.type === 'start') msg = pr.opts.jokbo.length ? '족보 완성! 선언하면 바로 이겨요' : pr.opts.thank ? '버린 카드로 등록할 수 있어요 — 땡큐하거나 덱에서 뽑으세요' : '덱에서 1장 뽑으세요';
-    if (play) msg = sel.length ? (kind ? '등록할 수 있어요' : to >= 0 ? '붙일 수 있어요' : sel.length === 1 ? (!reg && HU.fitIndex(V.melds, sel) >= 0 ? '붙이기는 등록을 한 번 한 뒤에 할 수 있어요' : '이 카드를 버릴까요?') : '등록할 수 없는 조합이에요') : '카드를 골라 등록·붙이기 하고, 1장 버리세요';
+    if (play) msg = sel.length ? (multi7 ? `7 ${sel.length}장을 한 장씩 따로 등록해요` : kind ? '등록할 수 있어요' : fitList.length > 1 ? `붙일 곳이 ${fitList.length}군데예요 — 판에서 눌러 고르세요` : to >= 0 ? '붙일 수 있어요' : sel.length === 1 ? (!reg && HU.fitIndex(V.melds, sel) >= 0 ? '붙이기는 등록을 한 번 한 뒤에 할 수 있어요' : '이 카드를 버릴까요?') : '등록할 수 없는 조합이에요') : '카드를 골라 등록·붙이기 하고, 1장 버리세요';
     if (pr && pr.type === 'tq') msg = '땡큐 타임! 버린 카드로 바로 등록할 수 있어요';
     else if (V.tq) msg = `${esc(V.P[V.tq.from].name)}이(가) 버린 카드… 땡큐 타임`;
     if (V.over) msg = V.winner >= 0 ? `${esc(V.P[V.winner].name)} 승리!` : '게임 끝';

@@ -30,6 +30,8 @@ ok(HU.kind(P('QD KD AD')) === 'run', 'Q-K-A');
 ok(HU.kind(P('KD AD 2D')) === 'run', 'K-A-2 (한 바퀴)');
 ok(HU.kind(P('4D 5D 6S')) === null, '무늬 섞이면 연속 아님');
 ok(HU.kind(P('7H')) === 'seven', '7은 한 장 등록');
+ok(HU.kind(P('7H 7S')) === null, '7 두 장은 한 묶음으로 등록 불가');
+ok(HU.kind(P('7H 7S 7D')) === 'set', '7 세 장은 같은 숫자 묶음(땡큐용)');
 ok(HU.kind(P('3H')) === null, '7 아닌 한 장은 불가');
 
 console.log('[2] 붙이기 조건');
@@ -38,15 +40,27 @@ ok(HU.fits(run, P('7D')) && HU.fits(run, P('3D')), '연속 양 끝');
 ok(!HU.fits(run, P('8D')), '연속 중간 건너뛰기 불가');
 ok(HU.fits(set, P('9D')) === 'set', '같은 숫자 4장째');
 ok(!HU.fits({ k: 'set', cards: P('9S 9H 9C 9D') }, P('9D')), '같은 숫자 5장 불가');
-ok(HU.fits(sev, P('7H')) === 'seven', '7에 다른 7');
+ok(!HU.fits(sev, P('7H')), '7 한 장짜리 등록에 다른 7은 못 붙임');
+ok(HU.fits({ k: 'set', cards: P('7S 7H 7D') }, P('7C')) === 'set', '7 세 장 묶음에는 네 번째 7');
 ok(HU.fits(sev, P('6S')) === 'run' && HU.fits(sev, P('8S')) === 'run', '7에 같은 무늬 6·8 한 장씩');
 ok(!HU.fits(sev, P('6H')), '7에 다른 무늬 6 불가');
 ok(HU.fits({ k: 'run', cards: P('6S 7S') }, P('5S')) === 'run', '7에서 자란 연속에 계속 붙이기');
-ok(!HU.fits({ k: 'seven', cards: P('7S 7H') }, P('6S')), '7 묶음(2장)에는 6 불가');
+
 { const S = scene(['9D 2C 3C', 'AS 2S 3S'], { reg: [1] }); S.melds = [{ o: 1, k: 'set', cards: P('9S 9H 9C') }]; act(S, 0, { t: 'draw' });
   ok(act(S, 0, { t: 'attach', ids: [S.hands[0][0].id], to: 0 }) === false, '등록 안 한 사람은 붙이기 불가');
   S.hands[0].push(...P('7H')); act(S, 0, { t: 'meld', ids: [S.hands[0][S.hands[0].length - 1].id] });
   ok(act(S, 0, { t: 'attach', ids: [S.hands[0][0].id], to: 0 }) !== false, '등록(7 한 장)한 뒤에는 남의 등록에 붙이기 가능'); }
+
+{ const S = scene(['7S 7H 2C 3D', 'AS 2S 3S'], { reg: [] }); act(S, 0, { t: 'draw' });
+  act(S, 0, { t: 'meld', ids: S.hands[0].filter(c => c.r === 7).map(c => c.id) });
+  ok(S.melds.length === 2 && S.melds.every(m => m.cards.length === 1 && m.cards[0].r === 7 && m.k === 'seven'), `7 두 장 선택 → 따로 2개 등록 (${S.melds.map(m => rank(m.cards)).join(' | ')})`); }
+{ const S = scene(['7S 7H 7D 2C', 'AS 2S 3S'], { reg: [] }); act(S, 0, { t: 'draw' }); act(S, 0, { t: 'automeld' });
+  ok(S.melds.length === 3 && S.melds.every(m => m.cards.length === 1), '모두 등록도 7은 한 장씩'); }
+{ const S = scene(['7S 6S 8S 2C', 'AS 2S 3S'], { reg: [] }); act(S, 0, { t: 'draw' });
+  act(S, 0, { t: 'meld', ids: S.hands[0].filter(c => c.s === 'S' && c.r >= 6 && c.r <= 8).map(c => c.id) });
+  ok(S.melds.length === 1 && rank(S.melds[0].cards) === '6,7,8', '6-7-8 같은 무늬는 연속으로 등록'); }
+{ const S = scene(['7S 7H 8S 2C', 'AS 2S 3S'], { reg: [] }); act(S, 0, { t: 'draw' });
+  ok(act(S, 0, { t: 'meld', ids: S.hands[0].filter(c => c.r >= 7 && c.r <= 8).map(c => c.id) }) === false, '7·7·8처럼 섞인 건 등록 불가'); }
 
 console.log('[3] 땡큐 (버린 카드 가져오기)');
 ok(HU.thankMeld(P('4C 5C KD'), P('6C')[0]), '연속 완성 → 땡큐 가능');
@@ -128,7 +142,48 @@ console.log('[8] 덱 소진 · 박 · 정산');
 { const S = scene(['AS 2H', 'KS 7H', '7S 3C'], { reg: [0, 1, 2] }); S.played[2] = false; act(S, 0, { t: 'stop' }); const r = G.result(S);
   ok(r.net[1] === -2 && r.net[2] === -1 && r.net[0] === 3, `세븐박 ×2, 차례가 안 온 사람은 제외 (${r.net})`); }
 
-console.log('[9] AI끼리 대량 대전');
+console.log('[9] 사람처럼 아무거나 눌러 보기 (퍼저)');
+function meldOK(m) {
+  if (m.k === 'seven') return m.cards.length === 1 && m.cards[0].r === 7;
+  if (m.k === 'set') return m.cards.length >= 3 && m.cards.length <= 4 && m.cards.every(c => c.r === m.cards[0].r);
+  if (m.k === 'run') return !!HU.runOrder(m.cards, m.cards.some(c => c.r === 7) ? 2 : 3);
+  return false;
+}
+let fz = { tries: 0, accepted: 0, bad: [] };
+const pick = (a, k) => { const b = a.slice(), o = []; while (o.length < k && b.length) o.push(b.splice(Math.floor(Math.random() * b.length), 1)[0]); return o; };
+for (let g = 0; g < 400; g++) {
+  const n = 2 + (g % 4), players = Array.from({ length: n }, (_, i) => ({ kind: i === 0 ? 'local' : 'ai', level: 1 }));
+  const S = G.setup(players, { rule: g % 2 ? 'classic' : 'battle' }); let steps = 0;
+  while (!S.over && steps++ < 3000) {
+    const pr = G.next(S); if (!pr) break;
+    if (pr.race) { if (pr.race.seats.includes(0) && Math.random() < .5) G.act(S, 0, { t: Math.random() < .5 ? 'thank' : 'pass' }, pr); else G.simRace(S, -1); continue; }
+    if (pr.seat !== 0) { G.act(S, pr.seat, G.ai(S, pr.seat, pr, 1), pr); continue; }
+    // 사람 자리: 아무 행동이나 시도 (불법이면 거절돼야 함)
+    for (let k = 0; k < 6 && !S.over && G.next(S) && G.next(S).seat === 0 && G.next(S).type === pr.type; k++) {
+      const h = S.hands[0], regBefore = S.reg[0], sum0 = HU.sum(h), nm = S.melds.length;
+      const sel = pick(h, 1 + Math.floor(Math.random() * Math.min(5, h.length)));
+      const sevens = h.filter(c => c.r === 7);
+      const cands = pr.type === 'start'
+        ? [{ t: 'draw' }, { t: 'thank' }, { t: 'stop' }, { t: 'jokbo', k: ['low', 'high', 'sf', 's7'][Math.floor(Math.random() * 4)] }, { t: 'take' }]
+        : [{ t: 'meld', ids: sel.map(c => c.id) }, { t: 'meld', ids: sevens.slice(0, 2).map(c => c.id) }, { t: 'attach', ids: sel.slice(0, 1 + Math.floor(Math.random() * 2)).map(c => c.id), to: Math.floor(Math.random() * Math.max(1, S.melds.length)) },
+           { t: 'automeld' }, { t: 'discard', id: sel[0].id }];
+      const a = cands[Math.floor(Math.random() * cands.length)];
+      const legal = a.t === 'stop' ? G.canStop(S, 0) : a.t === 'thank' ? G.canThankTop(S, 0) : a.t === 'jokbo' ? G.jokbo(S, 0).includes(a.k) : a.t === 'take' ? false : null;
+      const ev = G.act(S, 0, a, G.next(S)); fz.tries++;
+      if (ev !== false) {
+        fz.accepted++;
+        if (legal === false) fz.bad.push('불법 허용: ' + JSON.stringify(a));
+        if (a.t === 'attach' && !regBefore) fz.bad.push('등록 전 붙이기 허용');
+        if (a.t === 'meld') { const got = S.melds.slice(nm); const cs = h.length; if (!got.length) fz.bad.push('등록 0개'); }
+      } else if (legal === true) fz.bad.push('합법인데 거절: ' + a.t);
+      for (const m of S.melds) if (!meldOK(m)) fz.bad.push(`잘못된 등록 ${m.k}: ${m.cards.map(c => c.r + c.s).join(' ')}`);
+      if (pr.type === 'start') break;
+    }
+  }
+}
+ok(fz.bad.length === 0, `퍼저 ${fz.tries}번 시도 · ${fz.accepted}번 허용 · 문제 ${fz.bad.length} ${[...new Set(fz.bad)].slice(0, 5).join(' / ')}`);
+
+console.log('[10] AI끼리 대량 대전');
 function play(n, lv, rule, dxSeat = -1) {
   const players = Array.from({ length: n }, (_, i) => ({ kind: i === dxSeat ? 'local' : 'ai', level: lv, name: 'p' + i }));
   const S = G.setup(players, { rule }); let steps = 0;
@@ -148,7 +203,7 @@ function play(n, lv, rule, dxSeat = -1) {
     if (a.t === 'attach' && !before) { console.log('  등록 전 붙이기'); return null; }
     const tot = S.deck.length + S.pile.length + S.hands.reduce((x, h) => x + h.length, 0) + S.melds.reduce((x, m) => x + m.cards.length, 0);
     if (tot !== 52) { console.log('  카드 수', tot); return null; }
-    for (const m of S.melds) { const ok2 = m.k === 'run' ? HU.runOrder(m.cards, 2) : HU.kind(m.cards); if (!ok2) { console.log('  잘못된 등록', m.k, m.cards.map(c => c.r + c.s)); return null; } }
+    for (const m of S.melds) { const ok2 = meldOK(m); if (!ok2) { console.log('  잘못된 등록', m.k, m.cards.map(c => c.r + c.s)); return null; } }
     steps++;
   }
   if (!S.over) return null;

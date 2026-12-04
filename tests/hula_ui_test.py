@@ -45,5 +45,23 @@ with sync_playwright() as p:
     pg.evaluate("()=>[...document.querySelectorAll('.my-hand .card')].find(c=>c.textContent.includes('9')).click()"); time.sleep(0.3)
     print("step", '등록 전 9 선택', flush=True); R['등록 전 9 선택'] = pg.evaluate("()=>({ msg: document.querySelector('#table .msg').textContent, attach: [...document.querySelectorAll('#bar .btn')].find(b=>b.textContent.includes('붙이기')).disabled })")
     pg.screenshot(path='/tmp/hu_noattach.png')
+    pg.evaluate("()=>{ CUR.kill && CUR.kill(); document.querySelectorAll('.modal-wrap').forEach(m=>m.remove()); UI._modal=null; scrFree(); }"); time.sleep(0.4)
+    # 5) 7 두 장 선택 → 따로 등록 / 붙일 곳 고르기
+    pg.evaluate("() => { " + P_JS + """ const orig = GAMES.hula.setup; GAMES.hula.setup = function (Pl, o) { const S = orig.call(this, Pl, o);
+        S.hands[0] = P('7S 7H 9D KC 2S 3H 4D'); S.melds = [{ o: 1, k: 'set', cards: P('9S 9H 9C') }, { o: 1, k: 'run', cards: P('6D 7D 8D') }]; S.reg[1] = true; S.reg[0] = true;
+        S.turn = 0; S.phase = 'play'; GAMES.hula.setup = orig; return S; };
+        playFree('hula', { n: 1, lv: 1, stake: 100, rule: 'classic' }); }""")
+    pg.wait_for_selector('#bar .btn'); time.sleep(0.5)
+    for _ in range(2):
+        pg.evaluate("()=>{ const c=[...document.querySelectorAll('.my-hand .card')].find(c=>/^7/.test(c.textContent.trim()) && !c.classList.contains('sel')); c && c.click(); }"); time.sleep(0.25)
+    print("step", flush=True); R['7 두 장 고름'] = pg.evaluate("()=>({ msg: document.querySelector('#table .msg').textContent, meldBtn: !([...document.querySelectorAll('#bar .btn')].find(b=>b.textContent.trim()==='등록').disabled) })")
+    pg.evaluate("()=>[...document.querySelectorAll('#bar .btn')].find(b=>b.textContent.trim()==='등록').click()"); time.sleep(0.5)
+    R['등록 결과'] = pg.evaluate("()=>CUR.S.melds.map(m=>m.k+':'+m.cards.map(c=>c.r+c.s).join(' '))")
+    pg.evaluate("()=>[...document.querySelectorAll('.my-hand .card')].find(c=>c.textContent.includes('9')).click()"); time.sleep(0.3)
+    R['9 고름'] = pg.evaluate("()=>({ msg: document.querySelector('#table .msg').textContent, fit: document.querySelectorAll('.hu-meld.fit').length })")
+    pg.screenshot(path='/tmp/hu_pick.png')
+    pg.evaluate("()=>document.querySelectorAll('.hu-meld.fit')[1].click()"); time.sleep(0.3)
+    pg.evaluate("()=>[...document.querySelectorAll('#bar .btn')].find(b=>b.textContent.trim()==='붙이기').click()"); time.sleep(0.5)
+    R['붙인 결과'] = pg.evaluate("()=>CUR.S.melds.map(m=>m.k+':'+m.cards.map(c=>c.r+c.s).join(' '))")
     b.close()
 print(json.dumps(R, ensure_ascii=False, indent=1)); print('errors', errs[:5])
