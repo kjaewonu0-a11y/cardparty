@@ -1,5 +1,5 @@
 /* 카드 파티! 오프라인 캐시 — 먼저 캐시로 바로 띄우고, 뒤에서 새 버전을 받아 둔다 */
-const CACHE = 'cardparty-1.4-ba2a989965';
+const CACHE = 'cardparty-1.5-915a3cb936';
 const CORE = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 const clean = r => r.redirected ? r.blob().then(b => new Response(b, { status: r.status, statusText: r.statusText, headers: r.headers })) : r;
 
